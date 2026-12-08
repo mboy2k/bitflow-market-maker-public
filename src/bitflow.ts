@@ -322,7 +322,10 @@ const readCurrentBins = async (url: string, address: string): Promise<CurrentBin
     // v2 answers 503 NODE_POSITION_NOT_REGISTERED, not an empty list, for a
     // wallet the engine has never seen in this pool. fetchJson drops the body,
     // so read the code once more before deciding.
-    const res = await fetch(url, { headers: CONFIG.BFF_API_KEY ? { 'X-API-Key': CONFIG.BFF_API_KEY } : {} });
+    const res = await fetch(url, {
+      headers: CONFIG.BFF_API_KEY ? { 'X-API-Key': CONFIG.BFF_API_KEY } : {},
+      signal: AbortSignal.timeout(CONFIG.STACKS_CALL_TIMEOUT_MS),
+    });
     const body = (await res.json().catch(() => ({}))) as CurrentBinsResponse;
     if (body.errorCode === 'NODE_POSITION_NOT_REGISTERED' && (await walletNeverAddedLiquidity(address))) return null;
     throw new Error(`${(err as Error).message} code="${body.errorCode || ''}"`);

@@ -131,7 +131,13 @@ export const describeFetchError = (err: unknown, url: string): Error => {
 
 const fetchOrDescribe = async (url: string, init: RequestInit): Promise<Response> => {
   try {
-    return await fetch(url, init);
+    // Bound every request the way callReadOnly, the price feed and probeBff
+    // already are: without a signal a stalled host hangs the tick until the
+    // HTTP client's own multi-minute default fires, and the retry loop above
+    // can only help once the attempt actually fails.
+    const timeout = AbortSignal.timeout(CONFIG.STACKS_CALL_TIMEOUT_MS);
+    const signal = init.signal ? AbortSignal.any([init.signal, timeout]) : timeout;
+    return await fetch(url, { ...init, signal });
   } catch (err) {
     throw describeFetchError(err, url);
   }

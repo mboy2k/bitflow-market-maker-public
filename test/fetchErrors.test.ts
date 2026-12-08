@@ -76,6 +76,43 @@ describe('fetchJson transport failures', () => {
   });
 });
 
+describe('fetchJson request timeout', () => {
+  const originalTimeout = CONFIG.STACKS_CALL_TIMEOUT_MS;
+
+  beforeEach(() => {
+    CONFIG.STACKS_CALL_TIMEOUT_MS = 30;
+  });
+
+  afterEach(() => {
+    CONFIG.STACKS_CALL_TIMEOUT_MS = originalTimeout;
+  });
+
+  it('passes an abort signal to fetch', async () => {
+    const fetchMock = vi.fn(async () => ({ ok: true, status: 200, json: async () => ({ ok: 1 }) }));
+    vi.stubGlobal('fetch', fetchMock);
+    await expect(fetchJson('https://bff.example.test/api/x')).resolves.toEqual({ ok: 1 });
+    const init = (fetchMock.mock.calls[0] as unknown[])[1] as RequestInit;
+    expect(init.signal).toBeInstanceOf(AbortSignal);
+  });
+
+  it('fails a stalled request at the timeout instead of hanging', async () => {
+    // A host that accepts the connection and never answers: the only way out
+    // is the abort signal fetchOrDescribe attaches.
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(
+        (_url: string, init: RequestInit) =>
+          new Promise((_resolve, reject) => {
+            init.signal?.addEventListener('abort', () => reject(init.signal?.reason));
+          }),
+      ),
+    );
+    await expect(fetchJson('https://bff.example.test/api/quotes/v2/status')).rejects.toThrow(
+      /aborted due to timeout host="bff\.example\.test"/,
+    );
+  });
+});
+
 describe('probeBff', () => {
   it('treats any HTTP answer, even an error status, as reachable', async () => {
     const fetchMock = vi.fn(async () => ({ ok: false, status: 404, statusText: 'Not Found' }));
